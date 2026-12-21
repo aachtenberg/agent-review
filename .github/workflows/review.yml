@@ -37,7 +37,7 @@ name: Agent Review (reusable)
 # the status is what shows the result on the PR, and what branch protection
 # can require. It needs `statuses: write`, which every caller must grant
 # too: GitHub won't start this workflow for a caller that grants less than
-# the job asks for. deploy/release.sh checks every caller before moving v1.
+# the job asks for. `go run ./deploy release` checks every caller before moving v1.
 #
 # Isolation: the PR's code is untrusted input to an agent that runs commands.
 #   - Same-repo PRs only (fork PRs never run), /review only from the owner
