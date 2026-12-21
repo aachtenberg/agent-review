@@ -8,6 +8,8 @@
 #   1. The OpenRouter key: asks you to paste it if the repo doesn't have it.
 #   2. Private repos only: a runner for the repo on ubuntu-itx-01, over ssh.
 #      It asks for your sudo password there.
+#      Public repos only: an Actions policy that lets the workflow start on
+#      pull_request_target, which GitHub blocks in public repos by default.
 #   3. The workflow: opens a PR that adds it. You merge the PR. If it's
 #      there but doesn't grant a permission the reviewer on main asks for,
 #      the PR adds that instead.
@@ -132,6 +134,57 @@ if [ "$vis" != PUBLIC ]; then
       || die "The runner was installed but isn't online. On $RUNNER_HOST run:
     sudo systemctl status actions.runner.$OWNER-$name.$RUNNER_HOST"
     ok "installed and online"
+  fi
+fi
+
+# --- 2. The Actions policy (public repos) --------------------------------------
+# GitHub blocks pull_request_target in public repos unless an Actions policy
+# allows it: a new PR's review then fails to start ("startup failure"), and
+# only /review works. The workflow uses two events, pull_request_target and
+# issue_comment (/review); a policy's event list is an allowlist, so a policy
+# that covers this workflow must allow both. One that does is enough (a repo
+# may have its own), unless another blocks one of them: that one is reported,
+# not worked around, since how GitHub combines policies isn't documented.
+# With none, add one that allows just those two events, for this workflow.
+if [ "$vis" = PUBLIC ]; then
+  step "Actions policy for pull_request_target"
+  api=(-H "X-GitHub-Api-Version: 2026-03-10")
+  have="" short=""
+  for id in $(gh api "${api[@]}" "repos/$R/actions/policies" --jq '.policies[].id'); do
+    # One line per active event rule that covers $WF: the policy's name, a
+    # tab, and the events it doesn't allow (none: it allows both).
+    while IFS=$'\t' read -r pname missing; do
+      if [ -z "$missing" ]; then have=$pname
+      else short="${short}    \"$pname\" doesn't allow: $missing"$'\n'
+      fi
+    done < <(gh api "${api[@]}" "repos/$R/actions/policies/$id" --jq '
+      select(.enforcement == "active")
+      | select((.conditions.workflow_path.include // []) as $i
+          | ($i | length) == 0 or ($i | index("~ALL")) or ($i | index("'"$WF"'")))
+      | select((.conditions.workflow_path.exclude // []) | index("'"$WF"'") | not)
+      | .name as $n
+      | .rules[]? | select(.type == "restrict_action_events")
+      | (["pull_request_target", "issue_comment"] - .parameters.allowed_events) as $m
+      | "\($n)\t\($m | join(" "))"')
+  done
+  if [ -n "$short" ]; then
+    die "$R has an Actions policy for $WF that blocks events the reviewer needs:
+${short}  Add them to it at https://github.com/$R/settings/actions/policies, then run this again."
+  elif [ -n "$have" ]; then
+    ok "allowed by the policy \"$have\""
+  elif [ "$dry" = 1 ]; then
+    todo "would add a policy allowing pull_request_target and issue_comment for $WF"
+  else
+    gh api -X POST "${api[@]}" "repos/$R/actions/policies" --input - >/dev/null <<JSON
+{
+  "name": "Allow agent-review on PRs",
+  "enforcement": "active",
+  "conditions": {"workflow_path": {"include": ["$WF"], "exclude": []}},
+  "rules": [{"type": "restrict_action_events",
+             "parameters": {"allowed_events": ["pull_request_target", "issue_comment"]}}]
+}
+JSON
+    ok "added"
   fi
 fi
 

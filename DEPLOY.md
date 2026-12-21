@@ -43,6 +43,7 @@ It checks the repo, then does only what's missing:
 
 1. **The OpenRouter key.** If the repo doesn't have it, it asks you to paste it.
 2. **A runner (private repos only).** It sets one up for the repo on `ubuntu-itx-01`, and asks for your `sudo` password there.
+   **An Actions policy (public repos only).** GitHub blocks the event that starts a review when a PR opens (`pull_request_target`) in public repos unless a policy allows it. If no policy allows it, the script adds one for this workflow only.
 3. **The workflow.** It opens a PR in the repo that adds `.github/workflows/agent-review.yml`.
 
 **Then merge that PR.** That's it. Every new PR in the repo gets a review comment. The PR that adds the workflow doesn't get one, which is normal.
@@ -93,6 +94,7 @@ Keep `opencode-linux-x64-baseline` in `image/package.json`. `ubuntu-itx-01`'s CP
 | What you see | What to do |
 |---|---|
 | No review on a PR | **A draft:** mark it ready for review. **From a fork:** skipped on purpose; nothing to do. **The PR that adds the workflow:** normal; reviews start once it's merged. |
+| A public repo's PR gets no review, and its Agent Review run says **Startup failure** | GitHub blocks `pull_request_target` in public repos unless an Actions policy allows it. Run `./deploy/add-repo.sh <repo>`; it adds the policy. Until then, `/review` still works. |
 | `/review` does nothing | Only the repo owner can use `/review` (in an organization's repo, its members too). Anyone else can close the PR and reopen it, which runs a new review. |
 | A private repo's review stays "Queued" | Its runner is down. Run `./deploy/add-repo.sh <repo> --dry-run`; it says what's wrong and how to fix it. |
 | ⚠️ **Agent review failed** … no `OPENROUTER_API_KEY` | Run `./deploy/add-repo.sh <repo>`. It asks for the key. |
