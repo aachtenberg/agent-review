@@ -140,26 +140,37 @@ fi
 # --- 2. The Actions policy (public repos) --------------------------------------
 # GitHub blocks pull_request_target in public repos unless an Actions policy
 # allows it: a new PR's review then fails to start ("startup failure"), and
-# only /review works. Any active policy that allows the event for this
-# workflow will do (a repo may have its own); otherwise add one that allows
-# just the two events the workflow uses, for just this workflow. The event
-# list is an allowlist, so issue_comment must be in it too, or /review stops.
+# only /review works. The workflow uses two events, pull_request_target and
+# issue_comment (/review); a policy's event list is an allowlist, so a policy
+# that covers this workflow must allow both. One that does is enough (a repo
+# may have its own), unless another blocks one of them: that one is reported,
+# not worked around, since how GitHub combines policies isn't documented.
+# With none, add one that allows just those two events, for this workflow.
 if [ "$vis" = PUBLIC ]; then
   step "Actions policy for pull_request_target"
   api=(-H "X-GitHub-Api-Version: 2026-03-10")
-  have=""
+  have="" short=""
   for id in $(gh api "${api[@]}" "repos/$R/actions/policies" --jq '.policies[].id'); do
-    have=$(gh api "${api[@]}" "repos/$R/actions/policies/$id" --jq '
+    # One line per active event rule that covers $WF: the policy's name, a
+    # tab, and the events it doesn't allow (none: it allows both).
+    while IFS=$'\t' read -r pname missing; do
+      if [ -z "$missing" ]; then have=$pname
+      else short="${short}    \"$pname\" doesn't allow: $missing"$'\n'
+      fi
+    done < <(gh api "${api[@]}" "repos/$R/actions/policies/$id" --jq '
       select(.enforcement == "active")
-      | select(any(.rules[]?; .type == "restrict_action_events"
-          and (.parameters.allowed_events | index("pull_request_target"))))
       | select((.conditions.workflow_path.include // []) as $i
           | ($i | length) == 0 or ($i | index("~ALL")) or ($i | index("'"$WF"'")))
       | select((.conditions.workflow_path.exclude // []) | index("'"$WF"'") | not)
-      | .name')
-    [ -z "$have" ] || break
+      | .name as $n
+      | .rules[]? | select(.type == "restrict_action_events")
+      | (["pull_request_target", "issue_comment"] - .parameters.allowed_events) as $m
+      | "\($n)\t\($m | join(" "))"')
   done
-  if [ -n "$have" ]; then
+  if [ -n "$short" ]; then
+    die "$R has an Actions policy for $WF that blocks events the reviewer needs:
+${short}  Add them to it at https://github.com/$R/settings/actions/policies, then run this again."
+  elif [ -n "$have" ]; then
     ok "allowed by the policy \"$have\""
   elif [ "$dry" = 1 ]; then
     todo "would add a policy allowing pull_request_target and issue_comment for $WF"
