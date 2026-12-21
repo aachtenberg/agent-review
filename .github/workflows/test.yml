@@ -1,6 +1,8 @@
 name: Tests
 # What render.py takes for a review, and the Review step's paths (asked
 # again, fallback, timeout), run with a stand-in for docker. No secrets.
+# And the deploy tools (Go, in deploy/): permissions, policies, the
+# private workflow. No secrets, no calls to GitHub.
 on:
   pull_request:
   push:
@@ -18,3 +20,18 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests -v
+
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: test -z "$(gofmt -l deploy)" || { gofmt -l deploy; echo "run: gofmt -w deploy"; exit 1; }
+      - run: go vet ./...
+      - run: go test ./...

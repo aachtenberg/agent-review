@@ -48,7 +48,7 @@ The agent only reads. It can't change the code, push or comment. The workflow po
 4. **Public repo:** GitHub blocks `pull_request_target` in public repos by default, so new PRs' reviews wouldn't start. In **Settings → Actions → Policies**, add an active policy for `.github/workflows/agent-review.yml` that restricts events to `pull_request_target` and `issue_comment`. List both: the list is an allowlist, and `/review` comes in as `issue_comment`.
 5. Merge it. Reviews start on the **next** PR: GitHub runs this workflow from the default branch, so the PR that adds it can't review itself.
 
-**Easier:** `./deploy/add-repo.sh <repo>` does all of this, including the runner for a private repo. [DEPLOY.md](DEPLOY.md) is the step-by-step guide: adding a repo, releasing a change to every repo, and undoing it.
+**Easier:** `go run ./deploy add-repo <repo>` does all of this, including the runner for a private repo. [DEPLOY.md](DEPLOY.md) is the step-by-step guide: adding a repo, releasing a change to every repo, and undoing it.
 
 ## When it runs
 
@@ -188,7 +188,7 @@ Using `@v1` means trusting whoever can move that tag, which is this repo's owner
 | `image/` | The container image, built by `.github/workflows/image.yml` |
 | `examples/agent-review.yml` | The workflow to copy into your repo |
 | `DEPLOY.md` | The deploy guide |
-| `deploy/` | Scripts: `add-repo.sh`, `release.sh`, `list-repos.sh`, and `perms.py`, which checks a repo's workflow grants what the reviewer asks for |
+| `deploy/` | The deploy tools, one Go program (`go run ./deploy`): `add-repo`, `release`, `list-repos`, and `perms`, which checks a repo's workflow grants what the reviewer asks for |
 | `.github/workflows/agent-review.yml` | This repo reviewing its own PRs |
 
 ## License
