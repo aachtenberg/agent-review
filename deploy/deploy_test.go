@@ -207,3 +207,20 @@ func TestShellQuote(t *testing.T) {
 		}
 	}
 }
+
+func TestRunnerSetup(t *testing.T) {
+	// The embedded script is valid bash.
+	if out, err := exec.Command("bash", "-n", "-c", runnerSetup).CombinedOutput(); err != nil {
+		t.Fatalf("runner-setup.sh: %v\n%s", err, out)
+	}
+	// It runs no commands where it only means to print them.
+	if strings.Contains(strings.Join(strings.Split(runnerSetup, "\n")[6:], "\n"), "`") {
+		t.Error("a backtick in runner-setup.sh's code would run a command")
+	}
+	// The script and its arguments reach bash intact through ssh's shell.
+	args := []string{"repo", "owner/repo", "tok'en", "host name", "label", "1.2.3"}
+	out, err := exec.Command("sh", "-c", remoteBash(`printf '%s|' "$@"`, args...)).Output()
+	if want := strings.Join(args, "|") + "|"; err != nil || string(out) != want {
+		t.Errorf("got %q (%v), want %q", out, err, want)
+	}
+}

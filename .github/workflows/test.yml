@@ -32,6 +32,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - run: test -z "$(gofmt -l deploy)" || { gofmt -l deploy; echo "run: gofmt -w deploy"; exit 1; }
+      - name: gofmt
+        run: |
+          bad=$(gofmt -l deploy)
+          [ -z "$bad" ] || { echo "$bad"; echo "::error::not gofmt'ed; run gofmt -w deploy"; exit 1; }
       - run: go vet ./...
       - run: go test ./...

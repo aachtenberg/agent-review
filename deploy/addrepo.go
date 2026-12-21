@@ -129,6 +129,16 @@ func setKey(repo string, dry bool) {
 
 // --- 2. The runner (private repos) ------------------------------------------------
 
+// remoteBash is the command line that runs script with args in bash on
+// the other end of ssh, whose shell reads it as one string.
+func remoteBash(script string, args ...string) string {
+	remote := "bash -c " + shellQuote(script) + " _"
+	for _, a := range args {
+		remote += " " + shellQuote(a)
+	}
+	return remote
+}
+
 func canSSH() bool {
 	return exec.Command("ssh", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", runnerHost, "true").Run() == nil
 }
@@ -169,12 +179,9 @@ func setRunner(repo, name string, dry bool) {
 		die("Couldn't get a runner registration token: %v", err)
 	}
 	fmt.Printf("    Installing. It will ask for your sudo password on %s.\n", runnerHost)
-	remote := "bash -c " + shellQuote(runnerSetup) + " _"
-	for _, a := range []string{name, repo, token, runnerHost, runnerLabel, runnerVersion} {
-		remote += " " + shellQuote(a)
-	}
 	// Its own failures say what to do; the wait below reports the outcome.
-	_ = attached("ssh", "-t", runnerHost, remote)
+	_ = attached("ssh", "-t", runnerHost,
+		remoteBash(runnerSetup, name, repo, token, runnerHost, runnerLabel, runnerVersion))
 	isOnline := func() bool {
 		out, _ := gh("api", "repos/"+repo+"/actions/runners", "--jq", ".runners[].status")
 		for _, s := range strings.Fields(out) {

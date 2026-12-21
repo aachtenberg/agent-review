@@ -17,13 +17,13 @@ tgz=$(ls "$HOME"/actions-runner-*/actions-runner-linux-x64-*.tar.gz 2>/dev/null 
 if [ -z "$tgz" ]; then
   # Saved under a .part name first, so a cut-off download is never reused.
   curl -sSfLo dl.part "https://github.com/actions/runner/releases/download/v$ver/actions-runner-linux-x64-$ver.tar.gz" \
-    || fail "Couldn't download the runner. Check the machine's internet, then run add-repo.sh again."
+    || fail "Couldn't download the runner. Check the machine's internet, then run add-repo again (go run ./deploy add-repo)."
   tgz=$d/actions-runner-linux-x64-$ver.tar.gz
   mv dl.part "$tgz"
 fi
 tar xzf "$tgz" \
-  || fail "Couldn't unpack $tgz. It may be damaged: delete it, then run add-repo.sh again."
+  || fail "Couldn't unpack $tgz. It may be damaged: delete it, then run add-repo again (go run ./deploy add-repo)."
 ./config.sh --unattended --url "https://github.com/$repo" --token "$token" --name "$runner" --labels "$label" \
-  || fail "Couldn't register the runner with GitHub. Run add-repo.sh again; if it fails twice, ask the owner."
+  || fail "Couldn't register the runner with GitHub. Run add-repo again (go run ./deploy add-repo); if it fails twice, ask the owner."
 sudo ./svc.sh install
 sudo ./svc.sh start
