@@ -45,7 +45,8 @@ The agent only reads. It can't change the code, push or comment. The workflow po
    - **Public repo:** `runner: ubuntu-latest`.
    - **Private repo:** your self-hosted runner, and optionally a local fallback model (see [Self-hosted runners](#self-hosted-runners)).
 3. Add the repo secret `OPENROUTER_API_KEY`. You don't need it if your `model` is an `ollama/…` model.
-4. Merge it. Reviews start on the **next** PR: GitHub runs this workflow from the default branch, so the PR that adds it can't review itself.
+4. **Public repo:** GitHub blocks `pull_request_target` in public repos by default, so new PRs' reviews wouldn't start. In **Settings → Actions → Policies**, add an active policy for `.github/workflows/agent-review.yml` that restricts events to `pull_request_target` and `issue_comment`. List both: the list is an allowlist, and `/review` comes in as `issue_comment`.
+5. Merge it. Reviews start on the **next** PR: GitHub runs this workflow from the default branch, so the PR that adds it can't review itself.
 
 **Easier:** `./deploy/add-repo.sh <repo>` does all of this, including the runner for a private repo. [DEPLOY.md](DEPLOY.md) is the step-by-step guide: adding a repo, releasing a change to every repo, and undoing it.
 
