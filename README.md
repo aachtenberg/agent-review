@@ -193,6 +193,7 @@ Using `@v1` means trusting whoever can move that tag, which is this repo's owner
 | `review/previous.py` | Finds the last review, and decides between a re-review and a full one |
 | `review/render.py` | Turns the agent's output into the comment |
 | `image/` | The container image, built by `.github/workflows/image.yml` |
+| `tests/` | Unit tests, and `image_check.py`, which checks a built image |
 | `examples/agent-review.yml` | The workflow to copy into your repo |
 | `DEPLOY.md` | The deploy guide |
 | `deploy/` | The deploy tools, one Go program (`go run ./deploy`): `add-repo`, `release`, `list-repos`, and `perms`, which checks a repo's workflow grants what the reviewer asks for |
