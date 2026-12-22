@@ -86,6 +86,11 @@ class ProviderError(Case):
         self.assertIn("The model's provider said: `API key expired (HTTP 401)`", out)
         self.assertNotIn("responseHeaders", out)
 
+    def test_opencode_2_shape(self):
+        rc, out = render(rc="1", events=[{"type": "error", "error": {
+            "type": "provider.auth", "message": "User not found.", "status": 401, "response": {"body": "{}"}}}])
+        self.assertIn("The model's provider said: `User not found (HTTP 401)`", out)
+
     def test_odd_shapes_dont_break_the_comment(self):
         for err in ("boom", None, {"name": "UnknownError"}, {"data": "text"}, {"data": {"message": "a`b\nc"}}):
             rc, out = render(rc="1", events=[{"type": "error", "error": err}])

@@ -1,10 +1,14 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "provider": {
+  "update": "disable",
+  "providers": {
     "openrouter": {
       "models": {
         "z-ai/glm-5.3-flash": {
-          "options": {
+          "limit": {
+            "output": 32000
+          },
+          "body": {
             "reasoning": {
               "max_tokens": 8000
             }
@@ -13,9 +17,9 @@
       }
     },
     "ollama": {
-      "npm": "@ai-sdk/openai-compatible",
+      "package": "aisdk:@ai-sdk/openai-compatible",
       "name": "Ollama",
-      "options": {
+      "settings": {
         "baseURL": "{env:OLLAMA_BASE_URL}"
       },
       "models": {
@@ -43,24 +47,17 @@
       }
     }
   },
-  "permission": {
-    "*": "deny",
-    "read": "allow",
-    "grep": "allow",
-    "glob": "allow",
-    "list": "allow",
-    "todowrite": "allow",
-    "external_directory": "deny",
-    "edit": "deny",
-    "webfetch": "deny",
-    "websearch": "deny",
-    "bash": {
-      "*": "deny",
-      "git-ro *": "allow",
-      "*$*": "deny",
-      "*`*": "deny",
-      "*<*": "deny",
-      "*>*": "deny"
-    }
-  }
+  "permissions": [
+    {"action": "*", "resource": "*", "effect": "deny"},
+    {"action": "read", "resource": "*", "effect": "allow"},
+    {"action": "grep", "resource": "*", "effect": "allow"},
+    {"action": "glob", "resource": "*", "effect": "allow"},
+    {"action": "external_directory", "resource": "*", "effect": "deny"},
+    {"action": "shell", "resource": "*", "effect": "deny"},
+    {"action": "shell", "resource": "git-ro *", "effect": "allow"},
+    {"action": "shell", "resource": "*$*", "effect": "deny"},
+    {"action": "shell", "resource": "*`*", "effect": "deny"},
+    {"action": "shell", "resource": "*<*", "effect": "deny"},
+    {"action": "shell", "resource": "*>*", "effect": "deny"}
+  ]
 }

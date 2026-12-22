@@ -183,7 +183,8 @@ def provider_error():
         msg = data.get("message") or (err.get("message") if isinstance(err, dict) else "") or \
             (err.get("name") if isinstance(err, dict) else str(err)) or ""
         msg = " ".join(str(msg).replace("`", "'").split())[:200].rstrip(".")
-        code = data.get("statusCode")
+        # OpenCode 1 put the code in data.statusCode; 2 has it as status.
+        code = data.get("statusCode") or (err.get("status") if isinstance(err, dict) else None)
         if msg and isinstance(code, int):
             msg += f" (HTTP {code})"
         return msg
@@ -282,6 +283,8 @@ elapsed = os.environ.get("ELAPSED", "?")
 # it meant to.
 nudged = {"": "", "late": " · hit the time limit, then asked for the review"}.get(
     os.environ.get("NUDGED", ""), " · asked again for the review")
+# The first run ran out of memory, and this review is from a second one.
+retried = " · ran again after running out of memory" if os.environ.get("RETRIED") else ""
 tool_summary = ", ".join(f"{k}×{v}" for k, v in sorted(tool_names.items())) or "none"
 usage = f"{tokens_in:,} in / {tokens_out:,} out tokens"
 if cost:
@@ -294,6 +297,8 @@ if failed:
         why = f"{note}, and no fallback model is configured"
     elif not agent_rc:
         why = "the agent did not run"
+    elif agent_rc == "137":
+        why = "the agent ran out of memory"
     elif agent_rc == "124":
         why = "the agent hit its time limit"
     else:
@@ -334,7 +339,7 @@ else:
 scope = os.environ.get("REVIEW_SCOPE", "").strip()
 print("\n---")
 print(f"<sub>OpenCode · `{model}`{' (fallback: ' + fell_back + ')' if fell_back else ''} · `{sha}` · {len(tools)} tool calls ({tool_summary}) · "
-      f"{usage} · {elapsed}s{nudged} · {scope + ' · ' if scope else ''}[run]({run_url}) · "
+      f"{usage} · {elapsed}s{nudged}{retried} · {scope + ' · ' if scope else ''}[run]({run_url}) · "
       f"comment `/review` to re-run, `/review full` for the whole PR</sub>")
 # Read by previous.py: the commit this review covers, for the next re-review.
 full_sha = os.environ.get("HEAD_SHA", "")

@@ -30,6 +30,8 @@ flowchart TD
     E <--> M[("Model<br/>OpenRouter or Ollama")]
     E -- "stopped without a review,<br/>or out of time" --> N["Asked once more,<br/>in the same session"]
     N --> R
+    E -- "out of memory" --> O["Started again once,<br/>in a new session"]
+    O --> R
     E -- "failed or still no review,<br/>and a fallback model is set" --> F["Retry once<br/>with the fallback"]
     F --> R
     E -- finished --> R["render.py builds<br/>the comment"]
@@ -76,7 +78,7 @@ It reviews the whole PR instead when the PR was rebased, when a merge came in, w
 
 Secret: `OPENROUTER_API_KEY`, needed only for `openrouter/` models.
 
-**Ollama models** set up in [`review/opencode.json`](review/opencode.json): `gemma4:26b`, `gpt-oss:20b`, `hf.co/unsloth/Qwen3.5-35B-A3B-GGUF:UD-IQ4_XS`. To add one, list it under `provider.ollama.models`. In testing, local models caught simple breaks but missed subtle ones, so they make a better fallback than a main model. For the fallback, pick a model your Ollama host already keeps loaded, so it doesn't have to wait for the GPU.
+**Ollama models** set up in [`review/opencode.json`](review/opencode.json): `gemma4:26b`, `gpt-oss:20b`, `hf.co/unsloth/Qwen3.5-35B-A3B-GGUF:UD-IQ4_XS`. To add one, list it under `providers.ollama.models`. In testing, local models caught simple breaks but missed subtle ones, so they make a better fallback than a main model. For the fallback, pick a model your Ollama host already keeps loaded, so it doesn't have to wait for the GPU.
 
 ## What the comment means
 
@@ -84,7 +86,7 @@ Secret: `OPENROUTER_API_KEY`, needed only for `openrouter/` models.
 |---|---|---|
 | **🔎 Agent review** | Up to 5 findings, worst first, each with **Breaks**, **Fix**, and sometimes **Affected**, with low ones folded. Or ✅ `No issues found.` | passes |
 | **⚠️ No review** | The agent finished but didn't write a review, even when asked again. Whatever it did write is folded away. | fails |
-| **⚠️ Agent review failed** | The agent crashed, ran out of time and wrote no review when asked for one, or couldn't start (for example, no key and no fallback). | fails |
+| **⚠️ Agent review failed** | The agent crashed, ran out of memory twice, ran out of time and wrote no review when asked for one, or couldn't start (for example, no key and no fallback). | fails |
 
 To retry, comment `/review`.
 
@@ -92,9 +94,11 @@ To retry, comment `/review`.
 
 **When the agent runs out of time.** On a large PR a model can read for the whole 15 minutes and never write. The workflow then asks it, in the same session, for the review from what it has read so far, with no more tool calls. The footer says `hit the time limit, then asked for the review`: such a review may cover less than the model meant to, and it is told to say what it did not get to.
 
+**When the agent runs out of memory.** OpenCode sometimes grows until it hits the container's 4 GB limit, on small PRs too. The workflow starts the review again, once, in a new session, and the footer says `ran again after running out of memory`. If that fails too, the fallback model reviews, if one is set. The run's `agent.log` has the container's memory every 5 seconds and the end of OpenCode's own log, and `events-crashed.jsonl` has what the killed run did.
+
 **Every run keeps the agent's events** as an artifact on the run (`agent-review-events-1`; the number is the run attempt): each tool call, each step's finish reason and token counts, and a log that starts with the runner the review ran on. 7 days for a posted review, 14 for a run that ended without one.
 
-**Reasoning is capped for the default model**, at 8,000 tokens a step, in [`review/opencode.json`](review/opencode.json). OpenCode stops a model's turn at 32,000 output tokens, reasoning included, and GLM sometimes reasoned all the way there and wrote nothing. Another `openrouter/` model can be given the same cap under `provider.openrouter.models`.
+**Reasoning is capped for the default model**, at 8,000 tokens a step, in [`review/opencode.json`](review/opencode.json). A turn stops at 32,000 output tokens (set there too), reasoning included, and GLM sometimes reasoned all the way there and wrote nothing. Another `openrouter/` model can be given the same cap under `providers.openrouter.models`.
 
 The model writes the findings. `render.py` adds the 🔴 high / 🟠 medium / 🟡 low icons, the count line, and links from each `file:line` to the PR's code, so every model's review looks the same. The footer shows the model, the commit, tool calls, tokens, cost, time, whether it was a re-review, and a link to the run.
 
@@ -116,7 +120,7 @@ flowchart TB
             O["OpenCode"]
             W[("PR checkout<br/>read-only")]
             G["git-ro<br/>diff, log, show, blame, merge-base"]
-            O -- "read, grep, glob, list" --> W
+            O -- "read, grep, glob" --> W
             O -- "its only shell command" --> G
             G --> W
         end
@@ -153,7 +157,7 @@ A local fallback model is only there when its GPU is free. If another job holds 
 
 ## Limits
 
-- **Time:** 15 minutes per attempt, 5 more when an attempt stopped early or ran out of time and is asked for its review, 2 attempts with a fallback, 45 minutes for the whole job.
+- **Time:** 15 minutes per attempt, 5 more when an attempt stopped early or ran out of time and is asked for its review, 2 attempts with a fallback, one more after running out of memory, 70 minutes for the whole job.
 - **Comment size:** 60,000 characters.
 - **x86-64 runners only:** the image isn't built for ARM.
 
@@ -163,10 +167,12 @@ The agent runs in `ghcr.io/aachtenberg/agent-review`, built from [`image/`](imag
 
 - the image, by digest, in `review.yml`
 - its base image, by digest
-- OpenCode `1.19.3`, by its npm integrity hash
+- OpenCode 2, at the version in [`image/package.json`](image/package.json), by its npm integrity hash
 - ripgrep `15.1.0`, by sha256
 
-To update: change `image/`, let [`image.yml`](.github/workflows/image.yml) build and push it, then copy the new digest from that run's summary into `review.yml`. The image has to stay public, because runs pull it without logging in. `image.yml` fails if it isn't.
+New OpenCode versions come as Dependabot PRs, checked for daily. `image.yml` runs [`tests/image_check.py`](tests/image_check.py) on every image before pushing it: the real review step, with a hostile PR and a stand-in model.
+
+To update: change `image/` (or take Dependabot's PR), let [`image.yml`](.github/workflows/image.yml) build and push it, then copy the new digest from that run's summary into `review.yml`. The image has to stay public, because runs pull it without logging in. `image.yml` fails if it isn't.
 
 ## Versions, and what you're trusting
 
@@ -182,6 +188,7 @@ Using `@v1` means trusting whoever can move that tag, which is this repo's owner
 | `review/prompt.md` | What the agent is told to do, and the review format |
 | `review/opencode.json` | Models and permissions |
 | `review/git-ro` | The read-only git wrapper |
+| `review/watched` | Runs the agent, and records its memory and why it was killed |
 | `review/scope-full.md`, `review/scope-rereview.md` | How a full review and a re-review start, put into the prompt |
 | `review/previous.py` | Finds the last review, and decides between a re-review and a full one |
 | `review/render.py` | Turns the agent's output into the comment |

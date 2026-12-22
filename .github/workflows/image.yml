@@ -3,11 +3,17 @@ name: Agent image
 # sha-<commit>. review.yml pins the image by digest, so a push here changes
 # nothing until a commit updates AGENT_IMAGE there. It runs on any branch
 # that changes image/, so a PR can build its image and then pin it.
+#
+# Before the push, tests/image_check.py runs the review step on the image
+# with a hostile PR and a stand-in model: an image that fails isn't pushed.
+# Dependabot opens a PR for each new OpenCode version (.github/dependabot.yml),
+# which this builds and checks; a person pins the digest and merges.
 on:
   push:
     paths:
       - image/**
       - .github/workflows/image.yml
+      - tests/image_check.py
   workflow_dispatch:
 
 permissions:
@@ -23,14 +29,23 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build and push
+      - name: Build
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+        run: docker build --pull -t "$IMAGE" image
+
+      - name: Check it the way a review uses it
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+        run: python3 tests/image_check.py "$IMAGE"
+
+      - name: Push
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
         run: |
           set -euo pipefail
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker build --pull -t "$IMAGE" image
           docker push "$IMAGE"
           digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
           echo "pushed $digest"
