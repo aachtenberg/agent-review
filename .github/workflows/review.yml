@@ -98,7 +98,7 @@ on:
 env:
   # Built from image/ by image.yml: OpenCode, git and ripgrep, so a run fetches
   # no code. Pinned by digest; take the new one from image.yml's run summary.
-  AGENT_IMAGE: ghcr.io/aachtenberg/agent-review@sha256:98e24a871ec14ef49da0e82f7e72a74263d47b66c21d8edeb82b994f0be8e9d9
+  AGENT_IMAGE: ghcr.io/aachtenberg/agent-review@sha256:ccbb1fe37cc9111dc6f035a47b7ec43d16a8f32b65abf6ae1655e6707a3dc460
   MODEL: ${{ inputs.model }}
   FALLBACK_MODEL: ${{ inputs.fallback_model }}
   OLLAMA_BASE_URL: ${{ inputs.ollama_base_url }}
