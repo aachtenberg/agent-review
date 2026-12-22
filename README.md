@@ -78,7 +78,7 @@ It reviews the whole PR instead when the PR was rebased, when a merge came in, w
 
 Secret: `OPENROUTER_API_KEY`, needed only for `openrouter/` models.
 
-**Ollama models** set up in [`review/opencode.json`](review/opencode.json): `gemma4:26b`, `gpt-oss:20b`, `hf.co/unsloth/Qwen3.5-35B-A3B-GGUF:UD-IQ4_XS`. To add one, list it under `provider.ollama.models`. In testing, local models caught simple breaks but missed subtle ones, so they make a better fallback than a main model. For the fallback, pick a model your Ollama host already keeps loaded, so it doesn't have to wait for the GPU.
+**Ollama models** set up in [`review/opencode.json`](review/opencode.json): `gemma4:26b`, `gpt-oss:20b`, `hf.co/unsloth/Qwen3.5-35B-A3B-GGUF:UD-IQ4_XS`. To add one, list it under `providers.ollama.models`. In testing, local models caught simple breaks but missed subtle ones, so they make a better fallback than a main model. For the fallback, pick a model your Ollama host already keeps loaded, so it doesn't have to wait for the GPU.
 
 ## What the comment means
 
@@ -98,7 +98,7 @@ To retry, comment `/review`.
 
 **Every run keeps the agent's events** as an artifact on the run (`agent-review-events-1`; the number is the run attempt): each tool call, each step's finish reason and token counts, and a log that starts with the runner the review ran on. 7 days for a posted review, 14 for a run that ended without one.
 
-**Reasoning is capped for the default model**, at 8,000 tokens a step, in [`review/opencode.json`](review/opencode.json). OpenCode stops a model's turn at 32,000 output tokens, reasoning included, and GLM sometimes reasoned all the way there and wrote nothing. Another `openrouter/` model can be given the same cap under `provider.openrouter.models`.
+**Reasoning is capped for the default model**, at 8,000 tokens a step, in [`review/opencode.json`](review/opencode.json). A turn stops at 32,000 output tokens (set there too), reasoning included, and GLM sometimes reasoned all the way there and wrote nothing. Another `openrouter/` model can be given the same cap under `providers.openrouter.models`.
 
 The model writes the findings. `render.py` adds the 🔴 high / 🟠 medium / 🟡 low icons, the count line, and links from each `file:line` to the PR's code, so every model's review looks the same. The footer shows the model, the commit, tool calls, tokens, cost, time, whether it was a re-review, and a link to the run.
 
@@ -120,7 +120,7 @@ flowchart TB
             O["OpenCode"]
             W[("PR checkout<br/>read-only")]
             G["git-ro<br/>diff, log, show, blame, merge-base"]
-            O -- "read, grep, glob, list" --> W
+            O -- "read, grep, glob" --> W
             O -- "its only shell command" --> G
             G --> W
         end
@@ -157,7 +157,7 @@ A local fallback model is only there when its GPU is free. If another job holds 
 
 ## Limits
 
-- **Time:** 15 minutes per attempt, 5 more when an attempt stopped early or ran out of time and is asked for its review, 2 attempts with a fallback, one more after running out of memory, 60 minutes for the whole job.
+- **Time:** 15 minutes per attempt, 5 more when an attempt stopped early or ran out of time and is asked for its review, 2 attempts with a fallback, one more after running out of memory, 70 minutes for the whole job.
 - **Comment size:** 60,000 characters.
 - **x86-64 runners only:** the image isn't built for ARM.
 

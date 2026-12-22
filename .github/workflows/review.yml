@@ -137,7 +137,7 @@ jobs:
     # Two attempts of at most 15 minutes each, each asked again for at most
     # 5 minutes if it wrote no review, one more attempt after running out of
     # memory, plus setup.
-    timeout-minutes: 60
+    timeout-minutes: 70
     steps:
       - name: Resolve the PR
         id: pr
