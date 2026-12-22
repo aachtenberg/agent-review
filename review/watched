@@ -1,0 +1,38 @@
+#!/bin/bash
+# watched CMD...: run CMD in the agent's container, and leave a trace of its
+# memory on stderr, which review.yml keeps in agent.log.
+#
+# OpenCode has been seen growing until the container's memory limit kills it,
+# with nothing in its events to say why. So: the container's memory every 5
+# seconds, and when CMD fails, the end of OpenCode's own log (it is deleted
+# with the session volume) and the kernel's count of out-of-memory kills.
+#
+# Exits with CMD's code, or 137 when CMD failed after an out-of-memory kill:
+# OpenCode 2 runs its server as a child, and exits 1 when that is what dies.
+set -u
+cg=/sys/fs/cgroup
+log=/root/.local/share/opencode/log/opencode.log
+
+mb() { local b; b=$(cat "$cg/$1" 2>/dev/null) && [[ $b =~ ^[0-9]+$ ]] && echo "$((b / 1048576))MB" || echo "?"; }
+oom_kills() { awk '$1 == "oom_kill" { print $2 }' "$cg/memory.events" 2>/dev/null; }
+
+while sleep 5; do echo "memory $(date -u +%H:%M:%SZ) $(mb memory.current)"; done >&2 &
+sampler=$!
+# In the background with wait, so a cancelled run's SIGTERM reaches CMD.
+"$@" &
+cmd=$!
+trap 'kill -TERM "$cmd" 2>/dev/null' TERM INT
+wait "$cmd"; rc=$?
+while kill -0 "$cmd" 2>/dev/null; do wait "$cmd"; rc=$?; done
+kill "$sampler" 2>/dev/null
+
+if [ "$rc" != 0 ]; then
+  kills=$(oom_kills)
+  {
+    echo "--- the end of OpenCode's log"
+    tail -n 200 "$log" 2>/dev/null | cut -c1-500
+    echo "--- exited $rc; memory peak $(mb memory.peak), out-of-memory kills: ${kills:-?}"
+  } >&2
+  if [ "$rc" != 124 ] && [ "${kills:-0}" -gt 0 ]; then rc=137; fi
+fi
+exit "$rc"

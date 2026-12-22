@@ -1,0 +1,9 @@
+# Keeps the reviewer on the latest OpenCode: a PR when a version comes out.
+# image.yml builds and checks its image; a person pins the digest and merges.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /image
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 1

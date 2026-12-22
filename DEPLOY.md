@@ -82,13 +82,13 @@ Lost it? `git log --first-parent --oneline origin/main` lists every version. Pic
 
 ## Changing the container image
 
-You only need this if you edit something in `image/` (like a new OpenCode version):
+You need this for a new OpenCode version, which comes as a Dependabot PR (check out its branch), or if you edit something in `image/` yourself:
 
-1. Push your branch. GitHub builds the image, and the **Agent image** run's summary shows a line like `AGENT_IMAGE: ghcr.io/aachtenberg/agent-review@sha256:…`.
+1. Push your branch (Dependabot's is already pushed). GitHub builds the image and checks it, and the **Agent image** run's summary shows a line like `AGENT_IMAGE: ghcr.io/aachtenberg/agent-review@sha256:…`.
 2. Paste that line over the `AGENT_IMAGE:` line in `.github/workflows/review.yml`, and push again.
 3. Then follow [Send a change out](#send-a-change-out-to-every-repo). `release` won't release an image that doesn't run on `ubuntu-itx-01`.
 
-Keep `opencode-linux-x64-baseline` in `image/package.json`. `ubuntu-itx-01`'s CPU can't run the regular build.
+Keep `@opencode/cli-linux-x64-baseline` in `image/package.json`. `ubuntu-itx-01`'s CPU can't run the regular build.
 
 ## Something's wrong
 
@@ -100,6 +100,7 @@ Keep `opencode-linux-x64-baseline` in `image/package.json`. `ubuntu-itx-01`'s CP
 | A private repo's review stays "Queued" | Its runner is down. Run `go run ./deploy add-repo <repo> --dry-run`; it says what's wrong and how to fix it. |
 | ⚠️ **Agent review failed** … no `OPENROUTER_API_KEY` | Run `go run ./deploy add-repo <repo>`. It asks for the key. |
 | ⚠️ **Agent review failed** … time limit | The model ran out of time, and again when asked to write up what it had. It was slow, the PR is large, or the local GPU was busy. Try again: comment `/review` if you can, or close and reopen the PR. |
+| ⚠️ **Agent review failed** … out of memory, or exited 137 | OpenCode hit its memory limit twice. Comment `/review` to try again. `agent.log`, in the run's `agent-review-events-1` artifact, shows its memory and the end of its log. |
 | ⚠️ **No review** | The model stopped before its review, and again when asked for it. Comment `/review` to try again. What it did is in the run's `agent-review-events-1` artifact (the number is the run attempt). |
 | The PR's checks show a cancelled **Agent Review** | A newer review replaced it, usually a `/review` comment. Look at the **agent-review** status under it: that's the latest result. A `/review` run's own check shows on `main`, not on the PR. |
 | A review only looked at the latest commits | That's a re-review, on purpose: it checks the last review's findings and what changed since. Comment `/review full` to review the whole PR. |

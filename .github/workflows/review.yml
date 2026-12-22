@@ -29,6 +29,12 @@ name: Agent Review (reusable)
 # 7 days for a posted review, 14 for a run that ended without one), to tell
 # a model that stopped from a stream that was cut.
 #
+# Out of memory: OpenCode sometimes grows until the container's memory limit
+# kills it, whatever the PR's size. The review is then started again, once a
+# run, in a new session, before any fallback. review/watched reports it as
+# exit 137, and leaves memory readings and the end of OpenCode's log in
+# agent.log; the killed run's events are kept as events-crashed.jsonl.
+#
 # Status: each run sets an `agent-review` commit status on the PR's head
 # commit: pending while it runs, then success (the review was posted; the
 # description gives the finding counts), failure (no review) or error
@@ -43,16 +49,20 @@ name: Agent Review (reusable)
 #   - Same-repo PRs only (fork PRs never run), /review only from the owner
 #     or an org member (author_association OWNER or MEMBER).
 #   - The agent runs in a throwaway container; the PR checkout is mounted
-#     read-only; OPENCODE_DISABLE_PROJECT_CONFIG ignores any opencode.json or
-#     AGENTS.md the PR adds.
+#     read-only; OPENCODE_CONFIG_PROJECT_DISABLE ignores any opencode.json,
+#     plugin, MCP server, agent or skill the PR adds. (OpenCode 1's
+#     OPENCODE_DISABLE_PROJECT_CONFIG still ran the PR's plugins.)
+#     tests/image_check.py checks this against every new image. An AGENTS.md
+#     in a subfolder is still shown to the model with the files next to it,
+#     as untrusted as the rest of the PR.
 #   - OpenCode permissions deny everything except read/grep/glob/list inside
 #     the checkout and one shell command, git-ro (review/git-ro). OpenCode's
-#     bash rules are globs over the raw command string, which shell quoting
+#     shell rules are globs over the raw command string, which shell quoting
 #     gets past, so the boundary is the wrapper: it sees the argv git gets,
 #     allows diff|log|show|blame|merge-base with a fixed option list (no
 #     --output, --no-index, external diff/textconv), requires every path to
 #     resolve inside the checkout, and execs git with an empty environment.
-#     The bash rules also refuse $ ` < > (no substitution, no redirects).
+#     The shell rules also refuse $ ` < > (no substitution, no redirects).
 #   - Symlinks in the PR that resolve outside the checkout are replaced with
 #     a placeholder before it is mounted (OpenCode's read tool follows them).
 #   - OPENROUTER_API_KEY goes into the container only for an openrouter/
@@ -125,8 +135,9 @@ jobs:
       # The agent-review status on the PR's head commit.
       statuses: write
     # Two attempts of at most 15 minutes each, each asked again for at most
-    # 5 minutes if it wrote no review, plus setup.
-    timeout-minutes: 45
+    # 5 minutes if it wrote no review, one more attempt after running out of
+    # memory, plus setup.
+    timeout-minutes: 60
     steps:
       - name: Resolve the PR
         id: pr
@@ -262,7 +273,9 @@ jobs:
           echo "runner ${RUNNER_NAME:-?} (${RUNNER_ENVIRONMENT:-?}, ${RUNNER_OS:-?}/${RUNNER_ARCH:-?}) · run ${GITHUB_RUN_ID:-?}/${GITHUB_RUN_ATTEMPT:-?} · ${GITHUB_REPOSITORY:-?}#$PR_NUMBER ${HEAD_SHA:0:7} · $scope · $AGENT_IMAGE" >> "$RUNNER_TEMP/agent.log"
           # run_agent MODEL SECONDS OUT ARGS...: one `opencode run ARGS` of at
           # most SECONDS; events to OUT, stderr appended to agent.log. The
-          # key goes in only for openrouter/.
+          # key goes in only for openrouter/. --standalone: no shared background
+          # server. --title: without one, OpenCode sends the prompt to another
+          # model to make up a title. Exit 137: it ran out of memory (watched).
           run_agent() {
             local model=$1 limit=$2 out=$3 key_env=()
             shift 3
@@ -273,14 +286,15 @@ jobs:
               -v "$SESSION_VOLUME:/root/.local/share/opencode" \
               -v "$cfg/opencode.json:/cfg/opencode.json:ro" \
               -v "$cfg/git-ro:/usr/local/bin/git-ro:ro" \
+              -v "$cfg/watched:/usr/local/bin/watched:ro" \
               -w /work \
               -e OPENCODE_CONFIG=/cfg/opencode.json \
-              -e OPENCODE_DISABLE_PROJECT_CONFIG=1 \
+              -e OPENCODE_CONFIG_PROJECT_DISABLE=1 \
               -e OPENCODE_DISABLE_AUTOUPDATE=1 \
               -e OLLAMA_BASE_URL \
               "${key_env[@]}" \
               "$AGENT_IMAGE" \
-              timeout "$limit" opencode run --model "$model" --format json "$@" \
+              watched timeout "$limit" opencode run --standalone --title review --model "$model" --format json "$@" \
               > "$out" 2>> "$RUNNER_TEMP/agent.log"
           }
           # render.py decides what counts as a review, here as in the comment.
@@ -294,14 +308,24 @@ jobs:
           # Returns the first run's exit code, or 0 when a run that hit its
           # limit had written the review, or wrote it when asked; has_review says whether there
           # is a review. nudged: empty, "stopped" or "late".
-          nudged=""
+          # Out of memory: started again in a new session, once in the whole run.
+          nudged="" retried=""
           attempt() {
             local arc=0 why="" q=$ask
             run_agent "$1" 900 "$RUNNER_TEMP/events.jsonl" "$prompt" || arc=$?
+            if [ "$arc" = 137 ] && [ -z "$retried" ] && ! has_review; then
+              echo "::warning::$1 ran out of memory; starting the review again"
+              echo "=== out of memory, starting again" >> "$RUNNER_TEMP/agent.log"
+              retried=1 arc=0
+              mv "$RUNNER_TEMP/events.jsonl" "$RUNNER_TEMP/events-crashed.jsonl"
+              docker volume rm -f "$SESSION_VOLUME" >/dev/null || true
+              docker volume create "$SESSION_VOLUME" >/dev/null
+              run_agent "$1" 900 "$RUNNER_TEMP/events.jsonl" "$prompt" || arc=$?
+            fi
             if [ "$arc" = 0 ] && ! has_review; then
               why=stopped
               echo "::notice::$1 finished without a review; asking it once more"
-            elif [ "$arc" = 124 ] && has_review; then
+            elif [[ $arc == 124 || $arc == 137 ]] && has_review; then
               # Cut off after the review was written: that review stands.
               arc=0
             elif [ "$arc" = 124 ]; then
@@ -353,7 +377,8 @@ jobs:
                   b = open(p, "rb").read()
                   if key in b:
                       open(p, "wb").write(b.replace(key, b"***"))' \
-              "$RUNNER_TEMP/events.jsonl" "$RUNNER_TEMP/events-primary.jsonl" "$RUNNER_TEMP/agent.log"
+              "$RUNNER_TEMP/events.jsonl" "$RUNNER_TEMP/events-primary.jsonl" \
+              "$RUNNER_TEMP/events-crashed.jsonl" "$RUNNER_TEMP/agent.log"
           fi
           # The post step reports a failed agent and then fails the job.
           {
@@ -362,6 +387,7 @@ jobs:
             echo "MODEL_USED=$used"
             echo "FELL_BACK=$fell_back"
             echo "NUDGED=$nudged"
+            echo "RETRIED=$retried"
             echo "ELAPSED=$(( $(date +%s) - start ))"
           } >> "$GITHUB_ENV"
           tail -30 "$RUNNER_TEMP/agent.log" || true
@@ -405,6 +431,7 @@ jobs:
           path: |
             ${{ runner.temp }}/events.jsonl
             ${{ runner.temp }}/events-primary.jsonl
+            ${{ runner.temp }}/events-crashed.jsonl
             ${{ runner.temp }}/agent.log
           if-no-files-found: ignore
           retention-days: ${{ job.status == 'success' && 7 || 14 }}

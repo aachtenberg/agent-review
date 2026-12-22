@@ -24,6 +24,7 @@ MAIN, FALLBACK, KEY = "openrouter/z-ai/glm-5.3-flash", "ollama/gemma4:26b", "sk-
 DOCKER = r'''#!/usr/bin/env bash
 echo "docker $*" >> "$STUB_LOG"
 [ "$1" = volume ] && exit 0
+runs=$(grep -c "^docker run " "$STUB_LOG")
 model="" again=0 prev=""
 for a in "$@"; do
   [ "$prev" = --model ] && model=$a
@@ -43,6 +44,13 @@ case "$SCENARIO:$model:$again" in
   done_late:*:0) say "$review"; exit 124 ;;
   done_late:*:1) say "<<<REVIEW\nNo issues found.\nChecked: less.\nREVIEW>>>" ;;
   late:*:1) say "$review" ;;
+  oom_once:*:0) [ "$runs" = 1 ] && { say "partial, $OPENROUTER_API_KEY"; exit 137; }; say "$review" ;;
+  oom_stops:*:0) [ "$runs" = 1 ] && exit 137; say "Let me examine llm.py." ;;
+  oom_stops:*:1) say "$review" ;;
+  oom_done:*:0) say "$review"; exit 137 ;;
+  oom:*) say "partial"; exit 137 ;;
+  oom_main:openrouter/*) exit 137 ;;
+  oom_main:ollama/*:0) say "$review" ;;
   timeout:openrouter/*:0) say "partial"; exit 124 ;;
   timeout:openrouter/*:1) say "Still reading."; exit 124 ;;
   timeout:ollama/*:0) say "The change looks solid." ;;
@@ -125,7 +133,7 @@ class ReviewStep(unittest.TestCase):
         out, calls, comment = self.run_step("stops")
         self.assertEqual(len(calls), 2)
         self.assertNotIn("--continue", calls[0])
-        self.assertIn("timeout 300 opencode run --model " + MAIN + " --format json --continue", calls[1])
+        self.assertIn("watched timeout 300 opencode run --standalone --title review --model " + MAIN + " --format json --continue", calls[1])
         self.assertEqual((out["AGENT_RC"], out["NUDGED"], out["MODEL_USED"]), ("0", "stopped", MAIN))
         self.assertTrue(comment.startswith("### 🔎 Agent review"))
         self.assertIn("· asked again for the review ·", comment)
@@ -149,7 +157,7 @@ class ReviewStep(unittest.TestCase):
         # secondlook #8 on 2026-11-12: 50 steps of reading, no review, 124.
         out, calls, comment = self.run_step("late")
         self.assertEqual(len(calls), 2)
-        self.assertIn("timeout 300 opencode run --model " + MAIN + " --format json --continue You ran out of time", calls[1])
+        self.assertIn("--model " + MAIN + " --format json --continue You ran out of time", calls[1])
         self.assertEqual((out["AGENT_RC"], out["NUDGED"], out["AGENT_NOTE"], out["FELL_BACK"]), ("0", "late", "", ""))
         self.assertTrue(comment.startswith("### 🔎 Agent review"))
         self.assertIn("· hit the time limit, then asked for the review ·", comment)
@@ -174,6 +182,43 @@ class ReviewStep(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual((out["AGENT_RC"], out["AGENT_NOTE"]), ("124", MAIN + " exited 124"))
         self.assertTrue(comment.startswith("### ⚠️ Agent review failed"))
+
+    def test_out_of_memory_starts_again_in_a_new_session(self):
+        # secondlook #28 on 2026-12-22: killed in its fifth step, no fallback.
+        out, calls, comment = self.run_step("oom_once")
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("--continue", calls[1])
+        self.assertEqual((out["AGENT_RC"], out["RETRIED"], out["NUDGED"], out["AGENT_NOTE"]), ("0", "1", "", ""))
+        self.assertTrue(comment.startswith("### 🔎 Agent review"))
+        self.assertIn("· ran again after running out of memory ·", comment)
+        tmp = os.path.join(self.dir, "tmp")
+        self.assertIn("partial", read(os.path.join(tmp, "events-crashed.jsonl")))
+        docker = [l.split()[1:3] for l in read(os.path.join(tmp, "docker.log")).splitlines() if l.startswith("docker ")]
+        self.assertEqual([c for c in docker if c[0] == "volume"], [["volume", "create"], ["volume", "rm"], ["volume", "create"]])
+
+    def test_the_second_run_can_still_be_asked_again(self):
+        out, calls, comment = self.run_step("oom_stops")
+        self.assertEqual(["--continue" in c for c in calls], [False, False, True])
+        self.assertEqual((out["AGENT_RC"], out["RETRIED"], out["NUDGED"]), ("0", "1", "stopped"))
+        self.assertTrue(comment.startswith("### 🔎 Agent review"))
+
+    def test_out_of_memory_after_the_review_keeps_it(self):
+        out, calls, comment = self.run_step("oom_done")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual((out["AGENT_RC"], out["RETRIED"]), ("0", ""))
+        self.assertTrue(comment.startswith("### 🔎 Agent review"))
+
+    def test_out_of_memory_twice_goes_to_the_fallback(self):
+        out, calls, comment = self.run_step("oom_main", FALLBACK)
+        self.assertEqual([FALLBACK in c for c in calls], [False, False, True])
+        self.assertEqual((out["AGENT_RC"], out["FELL_BACK"]), ("0", MAIN + " exited 137"))
+        self.assertTrue(comment.startswith("### 🔎 Agent review"))
+
+    def test_out_of_memory_is_retried_once_in_the_whole_run(self):
+        out, calls, comment = self.run_step("oom", FALLBACK)
+        self.assertEqual([FALLBACK in c for c in calls], [False, False, True])
+        self.assertEqual(out["AGENT_RC"], "137")
+        self.assertIn("the agent ran out of memory", comment)
 
     def test_the_log_says_where_it_ran(self):
         self.run_step("ok")

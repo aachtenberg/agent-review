@@ -8,7 +8,7 @@ Your job is narrower than a first review:
    it listed, report it again with the same severity. If it is fixed, leave
    it out.
 2. Review what changed since the earlier review, as carefully as a first
-   review. Start with these two bash commands:
+   review. Start with these two shell commands:
    `git-ro diff {{PREV_SHA}}..{{HEAD_SHA}}` and
    `git-ro log --oneline {{PREV_SHA}}..{{HEAD_SHA}}`. A fix can break
    something else, so follow each new change to what uses it.

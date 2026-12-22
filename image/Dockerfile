@@ -27,5 +27,5 @@ RUN tar -xzf /tmp/rg.tar.gz -C /usr/local/bin --strip-components=1 ripgrep-15.1.
 COPY package.json package-lock.json /opt/opencode/
 RUN cd /opt/opencode \
  && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error \
- && ln -s /opt/opencode/node_modules/opencode-linux-x64-baseline/bin/opencode /usr/local/bin/opencode \
+ && ln -s /opt/opencode/node_modules/@opencode/cli-linux-x64-baseline/bin/opencode /usr/local/bin/opencode \
  && opencode --version
