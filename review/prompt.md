@@ -76,7 +76,9 @@ REVIEW>>>
 most about 10 words, such as "the full diff; callers of `parse()` in the API
 and CLI; the CI workflow". It is posted as a list. Name areas, not every
 function or file, and leave out what you concluded about them. If there is
-something you could not check, make that the first item.
+something you could not check, make it the first item and start it with "Not
+checked:", such as "Not checked: the alert rule (not in this repo)", so nobody
+takes it for something you did check.
 
 Do not restate or summarize the diff. No headings, no preamble, no
 "Conclusion", no "safe to merge", no list of things that are fine.
