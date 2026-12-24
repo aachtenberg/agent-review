@@ -98,7 +98,7 @@ To retry, comment `/review`.
 
 **Every run keeps the agent's events** as an artifact on the run (`agent-review-events-1`; the number is the run attempt): each tool call, each step's finish reason and token counts, and a log that starts with the runner the review ran on. 7 days for a posted review, 14 for a run that ended without one.
 
-**Reasoning is capped for the default model**, at 8,000 tokens a step, in [`review/opencode.json`](review/opencode.json). A turn stops at 32,000 output tokens (set there too), reasoning included, and GLM sometimes reasoned all the way there and wrote nothing. Another `openrouter/` model can be given the same cap under `providers.openrouter.models`.
+**Reasoning is capped for the default model** and for `deepseek/deepseek-v4.1-flash-1214`, at 8,000 tokens a step, in [`review/opencode.json`](review/opencode.json). A turn stops at 32,000 output tokens (set there too), reasoning included, and GLM sometimes reasoned all the way there and wrote nothing. Another `openrouter/` model can be given the same cap under `providers.openrouter.models`.
 
 The model writes the findings. `render.py` adds the 🔴 high / 🟠 medium / 🟡 low icons, the count line, and links from each `file:line` to the PR's code, so every model's review looks the same. The footer shows the model, the commit, tool calls, tokens, cost, time, whether it was a re-review, and a link to the run.
 

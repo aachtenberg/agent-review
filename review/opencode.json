@@ -13,6 +13,16 @@
               "max_tokens": 8000
             }
           }
+        },
+        "deepseek/deepseek-v4.1-flash-1214": {
+          "limit": {
+            "output": 32000
+          },
+          "body": {
+            "reasoning": {
+              "max_tokens": 8000
+            }
+          }
         }
       }
     },
