@@ -65,6 +65,10 @@ class Marked(Case):
         out = self.review("<<<REVIEW\nNo issues found.\nChecked: the full diff; callers (API; CLI); the tests.\nREVIEW>>>")
         self.assertIn("✅ No issues found.\n\nChecked:\n- the full diff\n- callers (API; CLI)\n- the tests\n", out)
 
+    def test_a_not_checked_item_keeps_its_label(self):
+        out = self.review("<<<REVIEW\nNo issues found.\nChecked: Not checked: the alert rule (not in this repo); the full diff\nREVIEW>>>")
+        self.assertIn("Checked:\n- Not checked: the alert rule (not in this repo)\n- the full diff\n", out)
+
     def test_findings(self):
         out = self.review("thinking\n<<<REVIEW\n1. **[high]** `a/b.py:3`: breaks.\n"
                           "   - **Breaks:** x.\n   - **Fix:** y.\nREVIEW>>>")
