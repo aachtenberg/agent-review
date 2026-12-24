@@ -301,7 +301,7 @@ jobs:
           has_review() { python3 -I "$cfg/render.py" --check "$RUNNER_TEMP/events.jsonl"; }
           format='Your whole message is the <<<REVIEW ... REVIEW>>> block in the format given above: either the findings, or "No issues found." with its "Checked:" line.'
           ask="You stopped without writing the review. Write it now, from what you have already read; make another tool call only if a finding still needs one check. $format"
-          ask_late="You ran out of time before writing the review, and your last step was cut off. Write the review now, from what you have already read, and make no more tool calls: there are only a few minutes left. Report the findings you have confirmed; in a \"Checked:\" line or a finding's text, say what you did not get to. $format"
+          ask_late="You ran out of time before writing the review, and your last step was cut off. Write the review now, from what you have already read, and make no more tool calls: there are only a few minutes left. Report the findings you have confirmed; say what you did not get to, in a finding's text or as the first item of the \"Checked:\" line, starting with \"Not checked:\". $format"
           # attempt MODEL: one review by MODEL, events to events.jsonl. If it
           # exits cleanly without a review, or hits its time limit, it is
           # asked once more in the same session, and those events are added.
