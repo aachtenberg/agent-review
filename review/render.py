@@ -58,6 +58,16 @@ FINDING = re.compile(r"^(\s*(?:\d+\.|[-*])\s+)(?:\*\*)?\[(high|medium|low)\](?:\
 LOCATION = re.compile(r"`([^`\s:]+):(\d+)(?:-(\d+))?`")
 
 
+def checked_list(m):
+    """A "Checked: a; b; c" line as a bulleted list; one item stays a line."""
+    line = m.group(0).strip()
+    # A semicolon inside parentheses belongs to its item.
+    items = re.split(r";\s+(?![^()]*\))", line[len("Checked:"):].strip().rstrip(".;"))
+    if len(items) < 2:
+        return line
+    return "Checked:\n" + "\n".join(f"- {i}" for i in items)
+
+
 def decorate(review):
     """Severity icons, file:line links to the PR head, and a count line.
 
@@ -95,6 +105,7 @@ def decorate(review):
     if not n:
         if pre.startswith("No issues found"):
             # Keep "Checked:" on its own line; Markdown joins adjacent lines.
+            pre = re.sub(r"^[ \t]*Checked:.*$", checked_list, pre, count=1, flags=re.M)
             return "✅ " + pre.replace("\n", "\n\n", 1), "No issues found"
         return pre, "No findings"
 
