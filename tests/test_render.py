@@ -61,6 +61,10 @@ class Marked(Case):
         out = self.review("<<<REVIEW\nNo issues found.\nChecked: the diff and its callers.\nREVIEW>>>")
         self.assertIn("✅ No issues found.\n\nChecked: the diff and its callers.", out)
 
+    def test_checked_items_become_a_list(self):
+        out = self.review("<<<REVIEW\nNo issues found.\nChecked: the full diff; callers (API; CLI); the tests.\nREVIEW>>>")
+        self.assertIn("✅ No issues found.\n\nChecked:\n- the full diff\n- callers (API; CLI)\n- the tests\n", out)
+
     def test_findings(self):
         out = self.review("thinking\n<<<REVIEW\n1. **[high]** `a/b.py:3`: breaks.\n"
                           "   - **Breaks:** x.\n   - **Fix:** y.\nREVIEW>>>")
@@ -68,7 +72,7 @@ class Marked(Case):
         self.assertIn(f"[`a/b.py:3`](https://github.com/o/r/blob/{HEAD}/a/b.py#L3)", out)
 
     def test_quoted_example_is_not_a_review(self):
-        self.no_review("<<<REVIEW\nNo issues found.\nChecked: <one line: what you read and traced>\nREVIEW>>>")
+        self.no_review("<<<REVIEW\nNo issues found.\nChecked: <area>; <area>; <area>\nREVIEW>>>")
 
     def test_failed_agent(self):
         rc, out = render("<<<REVIEW\nNo issues found.\nChecked: x.\nREVIEW>>>", rc="124")
@@ -113,7 +117,7 @@ class AWeekOfNoReviews(Case):
         out = self.review("Let me read the caller.",
                           "No issues found.\nChecked: one commit since ac91bd5 (deploy/perms.py only); "
                           "traced its job detection against examples/agent-review.yml.")
-        self.assertIn("✅ No issues found.\n\nChecked: one commit since ac91bd5", out)
+        self.assertIn("✅ No issues found.\n\nChecked:\n- one commit since ac91bd5 (deploy/perms.py only)\n- traced", out)
         self.assertNotIn("Let me read the caller", out)
 
     def test_clean_with_a_blank_line_before_checked(self):

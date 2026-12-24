@@ -13,7 +13,7 @@ A review looks like this:
 >    - **Affected:** `k3s/base/data/swe-ingest.yml`, `k3s/base/data/river-history.yml`, and 10 more
 >    - **Fix:** revert the selector to `app.kubernetes.io/name: postgrest`.
 
-If it finds nothing, it says ✅ `No issues found.` and adds one `Checked:` line on what it read.
+If it finds nothing, it says ✅ `No issues found.` and adds a short `Checked:` list of what it read.
 
 Low findings are folded below the others: they're real, but they don't block a merge. When only low ones are left, the review starts with ✅ **Nothing blocking**, so you know another round isn't needed.
 

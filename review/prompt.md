@@ -69,8 +69,14 @@ If you found nothing, exactly:
 
 <<<REVIEW
 No issues found.
-Checked: <one line: what you read and traced>
+Checked: <area>; <area>; <area>
 REVIEW>>>
+
+**Checked** is one line of at most 4 items separated by semicolons, each at
+most about 10 words, such as "the full diff; callers of `parse()` in the API
+and CLI; the CI workflow". It is posted as a list. Name areas, not every
+function or file, and leave out what you concluded about them. If there is
+something you could not check, make that the first item.
 
 Do not restate or summarize the diff. No headings, no preamble, no
 "Conclusion", no "safe to merge", no list of things that are fine.
