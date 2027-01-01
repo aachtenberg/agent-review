@@ -2,6 +2,6 @@
   "private": true,
   "description": "OpenCode for the agent-review image. The baseline x64 build runs on any x64 CPU, with or without AVX2.",
   "dependencies": {
-    "@opencode/cli-linux-x64-baseline": "2.6.7"
+    "@opencode/cli-linux-x64-baseline": "2.7.0"
   }
 }
